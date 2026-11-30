@@ -1,0 +1,27 @@
+"use client"
+
+import Link from "next/link"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { Layers01Icon } from "@hugeicons/core-free-icons"
+
+interface AppHeaderProps {
+  actions?: React.ReactNode
+}
+
+export function AppHeader({ actions }: AppHeaderProps) {
+  return (
+    <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+        <Link
+          href="/admin"
+          className="flex items-center gap-2 text-sm font-semibold tracking-tight transition-opacity hover:opacity-75"
+        >
+          <HugeiconsIcon icon={Layers01Icon} size={16} strokeWidth={2} />
+          <span>Sub Manager</span>
+        </Link>
+
+        {actions && <div className="flex items-center gap-2">{actions}</div>}
+      </div>
+    </header>
+  )
+}

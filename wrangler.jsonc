@@ -1,0 +1,22 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "sub-manager",
+	"main": ".open-next/worker.js",
+	"workers_dev": false,
+	"preview_urls": false,
+	"compatibility_date": "2025-05-05",
+	"compatibility_flags": [
+		"nodejs_compat",
+		"global_fetch_strictly_public"
+	],
+	"assets": {
+		"directory": ".open-next/assets",
+		"binding": "ASSETS"
+	},
+	"kv_namespaces": [
+		{
+			"binding": "KV",
+			"id": "60e7ab3582d941dcaefacfd87bf4d497"
+		}
+	]
+}
