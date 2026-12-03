@@ -1,13 +1,13 @@
-import { getSecuritySettings, resolveSubscriptionByToken } from "@/lib/kv"
 import {
-  decodeV2rayContent,
-  encodeUtf8Base64,
-  isLikelyBase64V2ray,
-  stripBom,
-} from "@/lib/parser"
+  getSecuritySettings,
+  getSubscription,
+  getSubscriptionMeta,
+  resolveSubscriptionIdByToken,
+} from "@/lib/kv"
+import { decodeV2rayContent, encodeUtf8Base64, stripBom } from "@/lib/parser"
 import { evaluateAccessPolicy, ROBOTS_TAG_HEADER } from "@/lib/security"
 import { validateToken } from "@/lib/token"
-import type { SubscriptionDetail } from "@/lib/types"
+import type { ProxyCore, SubscriptionDetail, SubscriptionMeta } from "@/lib/types"
 
 export const dynamic = "force-dynamic"
 
@@ -19,6 +19,21 @@ function stealthNotFound(isHead = false): Response {
       "Cache-Control": "no-store, no-cache, must-revalidate",
     },
   })
+}
+
+function getKnownContentFormat(
+  core: ProxyCore
+): { contentType: string; ext: string } | null {
+  if (core === "singbox") {
+    return { contentType: "application/json; charset=utf-8", ext: "json" }
+  }
+  if (core === "mihomo") {
+    return { contentType: "text/yaml; charset=utf-8", ext: "yaml" }
+  }
+  if (core === "v2ray") {
+    return { contentType: "text/plain; charset=utf-8", ext: "txt" }
+  }
+  return null
 }
 
 function resolveResponsePayload(
@@ -61,11 +76,9 @@ function resolveResponsePayload(
       }
     }
 
-    const rawText = stripBom(sub.content).trim()
-    const encoded =
-      wasBase64 && isLikelyBase64V2ray(rawText)
-        ? rawText
-        : encodeUtf8Base64(cleanLines)
+    const encoded = wasBase64
+      ? stripBom(sub.content).trim()
+      : encodeUtf8Base64(cleanLines)
 
     return {
       body: encoded,
@@ -92,7 +105,7 @@ function resolveResponsePayload(
 }
 
 function buildSubscriptionHeaders(
-  sub: SubscriptionDetail,
+  sub: Pick<SubscriptionMeta, "name" | "token" | "core">,
   contentType: string,
   ext: string,
   forceDownload: boolean
@@ -130,23 +143,60 @@ async function handleSubscriptionRequest(
     return stealthNotFound(isHead)
   }
 
-  const security = await getSecuritySettings()
-  const access = evaluateAccessPolicy(request.headers, security)
-  if (!access.allowed) {
-    return stealthNotFound(isHead)
-  }
+  // Run security settings and token->id lookup in parallel to save a KV round-trip.
+  // Blocked requests always return identical 404 before reading subscription data.
+  const [security, subId] = await Promise.all([
+    getSecuritySettings(),
+    resolveSubscriptionIdByToken(validation.token),
+  ])
 
-  const sub = await resolveSubscriptionByToken(validation.token)
-  if (!sub) {
+  const access = evaluateAccessPolicy(request.headers, security)
+  if (!access.allowed || !subId) {
     return stealthNotFound(isHead)
   }
 
   const url = new URL(request.url)
   const forceDownload = url.searchParams.get("download") === "1"
+
+  if (isHead) {
+    const meta = await getSubscriptionMeta(subId)
+    if (!meta || !meta.enabled) {
+      return stealthNotFound(true)
+    }
+
+    const knownFormat = getKnownContentFormat(meta.core)
+    if (knownFormat) {
+      return new Response(null, {
+        status: 200,
+        headers: buildSubscriptionHeaders(
+          meta,
+          knownFormat.contentType,
+          knownFormat.ext,
+          forceDownload
+        ),
+      })
+    }
+
+    const full = await getSubscription(subId)
+    if (!full || !full.enabled) {
+      return stealthNotFound(true)
+    }
+    const { contentType, ext } = resolveResponsePayload(full, false)
+    return new Response(null, {
+      status: 200,
+      headers: buildSubscriptionHeaders(full, contentType, ext, forceDownload),
+    })
+  }
+
+  const sub = await getSubscription(subId)
+  if (!sub || !sub.enabled) {
+    return stealthNotFound(false)
+  }
+
   const rawMode = url.searchParams.get("raw") === "1"
   const { body, contentType, ext } = resolveResponsePayload(sub, rawMode)
 
-  return new Response(isHead ? null : body, {
+  return new Response(body, {
     status: 200,
     headers: buildSubscriptionHeaders(sub, contentType, ext, forceDownload),
   })

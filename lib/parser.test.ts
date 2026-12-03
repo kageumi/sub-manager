@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import {
   analyzeConfig,
+  decodeUtf8Base64,
   detectClientFromContent,
   encodeUtf8Base64,
   formatConfigText,
@@ -229,5 +230,40 @@ rules:
           "hy2://pass@2.2.2.2:443?insecure=1#US-01\n"
       )
     }
+  })
+
+  test("handles BOM-prefixed YAML and JSONC with leading top-of-file comments", () => {
+    const bomYaml = "\uFEFFsocks-port: 7891\nproxies:\n  - name: HK\n    type: vless\n"
+    expect(detectClientFromContent(bomYaml)).toBe("mihomo")
+    const yamlStats = analyzeConfig(bomYaml, "mihomo")
+    expect(yamlStats.valid).toBe(true)
+    expect(yamlStats.nodeCount).toBe(1)
+    expect(yamlStats.inboundCount).toBe(1)
+    const formattedYaml = formatConfigText(bomYaml, "mihomo")
+    expect(formattedYaml.ok).toBe(true)
+
+    const leadingCommentJsonc = [
+      "// sing-box config header",
+      "{",
+      '  "outbounds": [',
+      '    {"type": "vless", "tag": "hk-1"},',
+      "  ],",
+      "}",
+    ].join("\n")
+    expect(detectClientFromContent(leadingCommentJsonc)).toBe("singbox")
+    const jsoncStats = analyzeConfig(leadingCommentJsonc, "singbox")
+    expect(jsoncStats.valid).toBe(true)
+    expect(jsoncStats.nodeCount).toBe(1)
+    const formattedJsonc = formatConfigText(leadingCommentJsonc, "singbox")
+    expect(formattedJsonc.ok).toBe(true)
+    if (formattedJsonc.ok) {
+      expect(formattedJsonc.formatted).toContain("// sing-box config header")
+    }
+  })
+
+  test("encodes and decodes large UTF-8 Base64 payloads cleanly", () => {
+    const largeText = "vless://uuid@example.com:443#香港节点\n".repeat(2500)
+    const encoded = encodeUtf8Base64(largeText)
+    expect(decodeUtf8Base64(encoded)).toBe(largeText)
   })
 })

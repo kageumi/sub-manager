@@ -70,6 +70,20 @@ interface DashboardClientProps {
   loadError?: string | null
 }
 
+const CORE_FILTER_ITEMS: Record<string, string> = {
+  all: "全部客户端",
+  singbox: "sing-box",
+  mihomo: "mihomo",
+  v2ray: "v2ray",
+  custom: "通用 / 其他",
+}
+
+const STATUS_FILTER_ITEMS: Record<string, string> = {
+  all: "全部状态",
+  enabled: "已启用",
+  disabled: "已停用",
+}
+
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
@@ -210,6 +224,9 @@ export function DashboardClient({
     }
   }, [items])
 
+  const hasActiveFilter =
+    search.trim().length > 0 || coreFilter !== "all" || statusFilter !== "all"
+
   return (
     <div className="min-h-svh bg-background">
       <AppHeader
@@ -220,11 +237,21 @@ export function DashboardClient({
               size="sm"
               onClick={() => setSecurityOpen(true)}
             >
-              <HugeiconsIcon icon={Shield01Icon} size={15} strokeWidth={2} />
+              <HugeiconsIcon
+                icon={Shield01Icon}
+                size={15}
+                strokeWidth={2}
+                data-icon="inline-start"
+              />
               <span className="hidden sm:inline">访问控制</span>
             </Button>
             <Button size="sm" onClick={() => setCreateOpen(true)}>
-              <HugeiconsIcon icon={Add01Icon} size={16} strokeWidth={2} />
+              <HugeiconsIcon
+                icon={Add01Icon}
+                size={16}
+                strokeWidth={2}
+                data-icon="inline-start"
+              />
               新建 / 导入
             </Button>
           </div>
@@ -233,8 +260,13 @@ export function DashboardClient({
 
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
         {loadError && (
-          <div className="flex items-start gap-3 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-xs text-destructive">
-            <HugeiconsIcon icon={Alert02Icon} size={18} strokeWidth={2} className="mt-0.5 shrink-0" />
+          <div className="flex items-start gap-3 rounded-2xl bg-destructive/10 px-4 py-3 text-xs text-destructive ring-1 ring-destructive/20 dark:bg-destructive/15 dark:ring-destructive/30">
+            <HugeiconsIcon
+              icon={Alert02Icon}
+              size={18}
+              strokeWidth={2}
+              className="mt-0.5 shrink-0"
+            />
             <div>
               <div className="font-semibold">KV 读取异常</div>
               <div className="mt-0.5 opacity-90">{loadError}</div>
@@ -243,12 +275,12 @@ export function DashboardClient({
         )}
 
         {/* Stats */}
-        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Card size="sm">
-            <CardHeader className="pb-1">
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <CardHeader className="gap-1.5">
+              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span>全部订阅</span>
-                <span>{stats.enabled} 已启用</span>
+                <span className="tabular-nums">{stats.enabled} 启用</span>
               </div>
               <CardTitle className="text-2xl font-semibold tabular-nums">
                 {stats.total}
@@ -256,7 +288,7 @@ export function DashboardClient({
             </CardHeader>
           </Card>
           <Card size="sm">
-            <CardHeader className="pb-1">
+            <CardHeader className="gap-1.5">
               <div className="text-xs text-muted-foreground">sing-box</div>
               <CardTitle className="text-2xl font-semibold tabular-nums">
                 {stats.singbox}
@@ -264,7 +296,7 @@ export function DashboardClient({
             </CardHeader>
           </Card>
           <Card size="sm">
-            <CardHeader className="pb-1">
+            <CardHeader className="gap-1.5">
               <div className="text-xs text-muted-foreground">mihomo</div>
               <CardTitle className="text-2xl font-semibold tabular-nums">
                 {stats.mihomo}
@@ -272,7 +304,7 @@ export function DashboardClient({
             </CardHeader>
           </Card>
           <Card size="sm">
-            <CardHeader className="pb-1">
+            <CardHeader className="gap-1.5">
               <div className="text-xs text-muted-foreground">v2ray</div>
               <CardTitle className="text-2xl font-semibold tabular-nums">
                 {stats.v2ray}
@@ -288,7 +320,7 @@ export function DashboardClient({
               icon={Search01Icon}
               size={16}
               strokeWidth={2}
-              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+              className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted-foreground"
             />
             <Input
               placeholder="搜索订阅名称、自定义 Token 或标签..."
@@ -298,12 +330,13 @@ export function DashboardClient({
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2">
             <Select
+              items={CORE_FILTER_ITEMS}
               value={coreFilter}
               onValueChange={(val) => setCoreFilter(val ?? "all")}
             >
-              <SelectTrigger className="w-36">
+              <SelectTrigger className="flex-1 sm:w-36 sm:flex-none">
                 <SelectValue placeholder="客户端" />
               </SelectTrigger>
               <SelectContent>
@@ -316,10 +349,11 @@ export function DashboardClient({
             </Select>
 
             <Select
+              items={STATUS_FILTER_ITEMS}
               value={statusFilter}
               onValueChange={(val) => setStatusFilter(val ?? "all")}
             >
-              <SelectTrigger className="w-28">
+              <SelectTrigger className="flex-1 sm:w-28 sm:flex-none">
                 <SelectValue placeholder="状态" />
               </SelectTrigger>
               <SelectContent>
@@ -335,14 +369,33 @@ export function DashboardClient({
         {filteredItems.length === 0 ? (
           <Card className="py-12 text-center">
             <CardContent className="flex flex-col items-center gap-3">
-              <div className="text-sm font-medium">
+              <div className="text-sm font-medium text-muted-foreground">
                 {items.length === 0 ? "暂无订阅" : "无匹配订阅"}
               </div>
-              {items.length === 0 && (
+              {items.length === 0 ? (
                 <Button size="sm" onClick={() => setCreateOpen(true)}>
-                  <HugeiconsIcon icon={Add01Icon} size={16} strokeWidth={2} />
+                  <HugeiconsIcon
+                    icon={Add01Icon}
+                    size={16}
+                    strokeWidth={2}
+                    data-icon="inline-start"
+                  />
                   新建订阅
                 </Button>
+              ) : (
+                hasActiveFilter && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setSearch("")
+                      setCoreFilter("all")
+                      setStatusFilter("all")
+                    }}
+                  >
+                    重置筛选
+                  </Button>
+                )
               )}
             </CardContent>
           </Card>
@@ -353,7 +406,12 @@ export function DashboardClient({
               const clientLabel = CLIENT_LABELS[item.core] ?? item.core
 
               return (
-                <Card key={item.id} className="flex flex-col justify-between">
+                <Card
+                  key={item.id}
+                  className={`flex flex-col justify-between transition-colors hover:ring-foreground/20 ${
+                    item.enabled ? "" : "opacity-75"
+                  }`}
+                >
                   <CardHeader className="gap-3">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1 space-y-1.5">
@@ -371,12 +429,17 @@ export function DashboardClient({
                           </Badge>
                           {item.valid ? (
                             item.warningCount > 0 ? (
-                              <Badge variant="outline" className="text-amber-600 dark:text-amber-400">
+                              <Badge variant="outline">
                                 {item.warningCount} 告警
                               </Badge>
                             ) : (
-                              <Badge variant="outline" className="text-emerald-600 dark:text-emerald-400">
-                                <HugeiconsIcon icon={CheckmarkCircle02Icon} size={12} strokeWidth={2} />
+                              <Badge variant="secondary">
+                                <HugeiconsIcon
+                                  icon={CheckmarkCircle02Icon}
+                                  size={12}
+                                  strokeWidth={2}
+                                  data-icon="inline-start"
+                                />
                                 校验通过
                               </Badge>
                             )
@@ -390,14 +453,14 @@ export function DashboardClient({
                         <CardTitle className="truncate text-base">
                           <Link
                             href={`/admin/subs/${item.id}`}
-                            className="hover:underline"
+                            className="underline-offset-4 hover:underline"
                           >
                             {item.name}
                           </Link>
                         </CardTitle>
                       </div>
 
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex shrink-0 items-center gap-1.5">
                         <Switch
                           checked={item.enabled}
                           onCheckedChange={(checked) =>
@@ -460,15 +523,16 @@ export function DashboardClient({
                     </div>
 
                     {/* Root Token URL Preview */}
-                    <div className="flex items-center justify-between gap-2 rounded-xl border bg-muted/40 px-2.5 py-1.5 text-xs">
+                    <div className="flex items-center justify-between gap-2 rounded-4xl border border-border/80 bg-input/30 py-1 pr-1.5 pl-3 text-xs">
                       <span className="truncate font-mono text-muted-foreground">
                         /{item.token}
                       </span>
-                      <div className="flex shrink-0 items-center gap-1">
+                      <div className="flex shrink-0 items-center gap-0.5">
                         <Button
                           variant="ghost"
                           size="icon-xs"
                           title="复制链接"
+                          aria-label="复制订阅链接"
                           onClick={() => void copySubUrl(item.token)}
                         >
                           <HugeiconsIcon icon={Copy01Icon} size={14} strokeWidth={2} />
@@ -477,6 +541,7 @@ export function DashboardClient({
                           variant="ghost"
                           size="icon-xs"
                           title="二维码"
+                          aria-label="显示二维码"
                           onClick={() =>
                             setQrTarget({ name: item.name, url: subUrl })
                           }
@@ -489,13 +554,13 @@ export function DashboardClient({
 
                   <CardContent className="space-y-3">
                     <div className="grid grid-cols-3 gap-2 text-center">
-                      <div className="rounded-xl bg-muted/40 px-2 py-1.5">
+                      <div className="rounded-xl bg-muted/40 px-2.5 py-2 ring-1 ring-foreground/5 dark:bg-muted/30">
                         <div className="text-[11px] text-muted-foreground">节点</div>
                         <div className="text-sm font-semibold tabular-nums">
                           {item.nodeCount}
                         </div>
                       </div>
-                      <div className="rounded-xl bg-muted/40 px-2 py-1.5">
+                      <div className="rounded-xl bg-muted/40 px-2.5 py-2 ring-1 ring-foreground/5 dark:bg-muted/30">
                         <div className="text-[11px] text-muted-foreground">
                           {item.core === "custom" ? "有效行" : "规则"}
                         </div>
@@ -503,7 +568,7 @@ export function DashboardClient({
                           {item.ruleCount}
                         </div>
                       </div>
-                      <div className="rounded-xl bg-muted/40 px-2 py-1.5">
+                      <div className="rounded-xl bg-muted/40 px-2.5 py-2 ring-1 ring-foreground/5 dark:bg-muted/30">
                         <div className="text-[11px] text-muted-foreground">大小</div>
                         <div className="text-sm font-semibold tabular-nums">
                           {formatBytes(item.sizeBytes)}
@@ -512,12 +577,12 @@ export function DashboardClient({
                     </div>
 
                     {item.topProtocols.length > 0 && (
-                      <div className="flex flex-wrap gap-1">
+                      <div className="flex flex-wrap gap-1.5">
                         {item.topProtocols.map(([proto, count]) => (
                           <Badge
                             key={proto}
                             variant="secondary"
-                            className="text-[11px] font-normal"
+                            className="text-[11px] font-normal tabular-nums"
                           >
                             {proto} · {count}
                           </Badge>
@@ -526,28 +591,34 @@ export function DashboardClient({
                     )}
 
                     {item.tags.length > 0 && (
-                      <div className="flex flex-wrap gap-1">
+                      <div className="flex flex-wrap gap-1.5">
                         {item.tags.map((tag) => (
-                          <span
+                          <Badge
                             key={tag}
-                            className="rounded-md border px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                            variant="outline"
+                            className="text-[11px] font-normal text-muted-foreground"
                           >
                             #{tag}
-                          </span>
+                          </Badge>
                         ))}
                       </div>
                     )}
                   </CardContent>
 
-                  <CardFooter className="justify-between border-t pt-3 text-[11px] text-muted-foreground">
-                    <span>更新于 {formatDate(item.updatedAt)}</span>
+                  <CardFooter className="justify-between border-t border-border/60 pt-4 text-[11px] text-muted-foreground">
+                    <span className="tabular-nums">更新于 {formatDate(item.updatedAt)}</span>
                     <Button
                       size="xs"
                       variant="outline"
                       nativeButton={false}
                       render={<Link href={`/admin/subs/${item.id}`} />}
                     >
-                      <HugeiconsIcon icon={Edit02Icon} size={13} strokeWidth={2} />
+                      <HugeiconsIcon
+                        icon={Edit02Icon}
+                        size={13}
+                        strokeWidth={2}
+                        data-icon="inline-start"
+                      />
                       编辑配置
                     </Button>
                   </CardFooter>
@@ -588,12 +659,12 @@ export function DashboardClient({
           if (!open) setDeleteTarget(null)
         }}
       >
-        <AlertDialogContent>
+        <AlertDialogContent className="dark:ring-foreground/10">
           <AlertDialogHeader>
             <AlertDialogTitle>确认删除订阅？</AlertDialogTitle>
             <AlertDialogDescription>
               将永久删除订阅「{deleteTarget?.name}」及其根目录链接{" "}
-              <code className="rounded bg-muted px-1 py-0.5">
+              <code className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
                 /{deleteTarget?.token}
               </code>
               ，此操作不可撤销。

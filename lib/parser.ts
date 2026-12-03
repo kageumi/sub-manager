@@ -106,11 +106,12 @@ function extractJsonErrorLocation(
 
 export function encodeUtf8Base64(text: string): string {
   const bytes = new TextEncoder().encode(text)
-  let binary = ""
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i])
+  const chunkSize = 0x8000
+  const chunks: string[] = []
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    chunks.push(String.fromCharCode(...bytes.subarray(i, i + chunkSize)))
   }
-  return btoa(binary)
+  return btoa(chunks.join(""))
 }
 
 export function decodeUtf8Base64(base64: string): string | null {
@@ -265,13 +266,30 @@ export function decodeV2rayContent(content: string): {
   wasBase64: boolean
 } {
   const clean = stripBom(content)
-  if (isLikelyBase64V2ray(clean)) {
-    const decoded = decodeUtf8Base64(clean)
-    if (decoded !== null) {
+  const compact = clean.trim()
+  if (
+    compact &&
+    !compact.includes("://") &&
+    !/\s/.test(compact) &&
+    /^[A-Za-z0-9+/_=-]+$/.test(compact)
+  ) {
+    const decoded = decodeUtf8Base64(compact)
+    if (decoded !== null && hasV2rayUriLines(decoded)) {
       return { text: stripBom(decoded), wasBase64: true }
     }
   }
   return { text: clean, wasBase64: false }
+}
+
+function startsWithJsonObject(trimmed: string): boolean {
+  if (trimmed.startsWith("{")) {
+    return true
+  }
+  if (trimmed.startsWith("//") || trimmed.startsWith("/*")) {
+    const stripped = stripJsoncCommentsAndTrailingCommas(trimmed).trimStart()
+    return stripped.startsWith("{")
+  }
+  return false
 }
 
 /**
@@ -293,8 +311,8 @@ export function parseConfigText(content: string, core: ProxyCore): ParseResult {
   }
 
   if (core === "singbox") {
-    // sing-box is natively JSON / JSONC, gracefully fall back to YAML if not starting with { or [
-    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    // sing-box is natively JSON / JSONC, gracefully fall back to YAML if not JSON-like
+    if (startsWithJsonObject(trimmed) || trimmed.startsWith("[")) {
       try {
         return { ok: true, data: JSON.parse(cleaned) }
       } catch {
@@ -310,7 +328,7 @@ export function parseConfigText(content: string, core: ProxyCore): ParseResult {
 
   if (core === "mihomo" || core === "singbox") {
     try {
-      const data = parseYaml(content)
+      const data = parseYaml(cleaned)
       return { ok: true, data }
     } catch (err) {
       if (err instanceof YAMLParseError) {
@@ -334,7 +352,7 @@ export function parseConfigText(content: string, core: ProxyCore): ParseResult {
   }
 
   // custom: accept any non-empty text
-  return { ok: true, data: content }
+  return { ok: true, data: cleaned }
 }
 
 /**
@@ -371,24 +389,32 @@ export function detectClientFromContent(
   content: string,
   filename?: string
 ): ProxyCore {
-  if (hasV2rayUriLines(content) || isLikelyBase64V2ray(content)) {
+  const cleaned = stripBom(content)
+  if (hasV2rayUriLines(cleaned) || isLikelyBase64V2ray(cleaned)) {
     return "v2ray"
   }
 
-  const trimmed = content.trimStart()
-  if (trimmed.startsWith("{")) {
+  const trimmed = cleaned.trimStart()
+  if (startsWithJsonObject(trimmed)) {
     try {
-      const parsed = JSON.parse(content)
+      const parsed = JSON.parse(cleaned)
       const detected = detectCore(parsed)
       if (detected !== "unknown") return detected
       return "singbox"
     } catch {
+      try {
+        const parsed = JSON.parse(stripJsoncCommentsAndTrailingCommas(cleaned))
+        const detected = detectCore(parsed)
+        if (detected !== "unknown") return detected
+      } catch {
+        // Ignore JSONC parse error and assume sing-box JSON
+      }
       return "singbox"
     }
   }
 
   try {
-    const parsed = parseYaml(content)
+    const parsed = parseYaml(cleaned)
     const detected = detectCore(parsed)
     if (detected !== "unknown") return detected
   } catch {
@@ -397,7 +423,7 @@ export function detectClientFromContent(
 
   if (filename) {
     const lower = filename.toLowerCase()
-    if (lower.endsWith(".json")) return "singbox"
+    if (lower.endsWith(".json") || lower.endsWith(".jsonc")) return "singbox"
     if (lower.endsWith(".yaml") || lower.endsWith(".yml")) return "mihomo"
   }
 
@@ -566,12 +592,20 @@ function analyzeMihomo(
     }
   }
 
+  const listenerCount = Array.isArray(parsed.listeners) ? parsed.listeners.length : 0
+  const hasPortInbound =
+    typeof parsed["mixed-port"] === "number" ||
+    typeof parsed.port === "number" ||
+    typeof parsed["socks-port"] === "number" ||
+    typeof parsed["redir-port"] === "number" ||
+    typeof parsed["tproxy-port"] === "number"
+
   return {
     nodeCount: proxies.length,
     groupCount: proxyGroups.length,
     ruleCount: rules.length,
     ruleSetCount: providerCount,
-    inboundCount: typeof parsed["mixed-port"] === "number" || typeof parsed.port === "number" ? 1 : 0,
+    inboundCount: listenerCount > 0 ? listenerCount : hasPortInbound ? 1 : 0,
     protocols,
   }
 }
@@ -826,7 +860,7 @@ function needsSafeYamlQuoting(value: string): boolean {
 function formatYamlSafely(
   content: string
 ): { ok: true; formatted: string } | { ok: false; error: string } {
-  const doc = parseDocument(content, { keepSourceTokens: false })
+  const doc = parseDocument(stripBom(content), { keepSourceTokens: false })
   if (doc.errors.length > 0) {
     return { ok: false, error: doc.errors[0].message }
   }
@@ -965,7 +999,7 @@ function formatJsonSafely(
   }
 
   const trimmed = cleaned.trimStart()
-  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+  if (!startsWithJsonObject(trimmed) && !trimmed.startsWith("[")) {
     return formatYamlSafely(cleaned)
   }
 

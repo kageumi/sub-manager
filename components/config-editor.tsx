@@ -20,6 +20,7 @@ interface ConfigEditorProps {
 
 export function ConfigEditor({ value, core, onChange }: ConfigEditorProps) {
   const { resolvedTheme } = useTheme()
+  const isDark = resolvedTheme === "dark"
 
   const extensions = useMemo(() => {
     const langExts =
@@ -76,28 +77,119 @@ export function ConfigEditor({ value, core, onChange }: ConfigEditorProps) {
       ]
     })
 
-    const baseTheme = EditorView.theme({
-      "&": {
-        fontSize: "13px",
-        height: "100%",
+    const baseTheme = EditorView.theme(
+      {
+        "&": {
+          fontSize: "13px",
+          height: "100%",
+          backgroundColor: "var(--card)",
+          color: "var(--card-foreground)",
+        },
+        "&.cm-focused": {
+          outline: "none",
+        },
+        ".cm-content": {
+          padding: "12px 0",
+          caretColor: "var(--foreground)",
+        },
+        ".cm-scroller": {
+          fontFamily:
+            "var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace",
+          lineHeight: "1.6",
+          scrollbarWidth: "thin",
+          scrollbarColor: "var(--border) transparent",
+        },
+        ".cm-scroller::-webkit-scrollbar": {
+          width: "8px",
+          height: "8px",
+        },
+        ".cm-scroller::-webkit-scrollbar-track": {
+          background: "transparent",
+        },
+        ".cm-scroller::-webkit-scrollbar-thumb": {
+          backgroundColor: "var(--border)",
+          borderRadius: "9999px",
+          border: "2px solid transparent",
+          backgroundClip: "content-box",
+        },
+        ".cm-scroller::-webkit-scrollbar-thumb:hover": {
+          backgroundColor: "var(--muted-foreground)",
+        },
+        ".cm-gutters": {
+          backgroundColor: "var(--card)",
+          color: "var(--muted-foreground)",
+          borderRight: "1px solid var(--border)",
+          paddingRight: "4px",
+        },
+        ".cm-lineNumbers .cm-gutterElement": {
+          padding: "0 8px 0 12px",
+          minWidth: "36px",
+        },
+        ".cm-foldGutter .cm-gutterElement": {
+          color: "var(--muted-foreground)",
+          padding: "0 4px",
+        },
+        ".cm-activeLine": {
+          backgroundColor:
+            "color-mix(in oklch, var(--muted) 55%, transparent)",
+        },
+        ".cm-activeLineGutter": {
+          backgroundColor:
+            "color-mix(in oklch, var(--muted) 55%, transparent)",
+          color: "var(--foreground)",
+        },
+        ".cm-cursor, .cm-dropCursor": {
+          borderLeftColor: "var(--foreground)",
+        },
+        "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection":
+          {
+            backgroundColor:
+              "color-mix(in oklch, var(--foreground) 14%, transparent)",
+          },
+        ".cm-searchMatch": {
+          backgroundColor:
+            "color-mix(in oklch, var(--foreground) 16%, transparent)",
+          borderRadius: "3px",
+        },
+        ".cm-tooltip": {
+          backgroundColor: "var(--popover)",
+          color: "var(--popover-foreground)",
+          border: "1px solid var(--border)",
+          borderRadius: "var(--radius-xl)",
+          boxShadow: "0 10px 30px -10px rgb(0 0 0 / 0.2)",
+          overflow: "hidden",
+        },
+        ".cm-tooltip-lint": {
+          padding: "4px 0",
+        },
+        ".cm-diagnostic": {
+          padding: "4px 10px",
+          fontSize: "12px",
+          fontFamily: "var(--font-mono), ui-monospace, monospace",
+        },
+        ".cm-diagnostic-error": {
+          borderLeft: "3px solid var(--destructive)",
+        },
+        ".cm-diagnostic-warning": {
+          borderLeft: "3px solid var(--muted-foreground)",
+        },
+        ".cm-panels": {
+          backgroundColor: "var(--card)",
+          color: "var(--card-foreground)",
+          borderColor: "var(--border)",
+        },
       },
-      ".cm-scroller": {
-        fontFamily: "var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace",
-        lineHeight: "1.6",
-      },
-      ".cm-gutters": {
-        borderRight: "1px solid var(--border)",
-      },
-    })
+      { dark: isDark }
+    )
 
     return [...langExts, syntaxLinter, baseTheme]
-  }, [core])
+  }, [core, isDark])
 
   return (
     <CodeMirror
       value={value}
       height="100%"
-      theme={resolvedTheme === "dark" ? oneDark : "light"}
+      theme={isDark ? oneDark : "light"}
       extensions={extensions}
       onChange={onChange}
       basicSetup={{
@@ -109,7 +201,7 @@ export function ConfigEditor({ value, core, onChange }: ConfigEditorProps) {
         autocompletion: true,
         indentOnInput: true,
       }}
-      className="h-full overflow-hidden rounded-2xl border bg-background"
+      className="h-full overflow-hidden rounded-2xl bg-card ring-1 ring-foreground/10 transition-shadow focus-within:ring-[3px] focus-within:ring-ring/50"
     />
   )
 }

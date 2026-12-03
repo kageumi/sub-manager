@@ -1,31 +1,18 @@
 import { NextResponse } from "next/server"
 
 import {
+  handleApiError,
+  MAX_SUBSCRIPTION_BODY_BYTES,
+  parseJsonBody,
+} from "@/app/api/_utils"
+import {
   deleteSubscription,
   getSubscription,
-  KvStorageError,
   updateSubscription,
 } from "@/lib/kv"
-import type { ProxyCore } from "@/lib/types"
+import { isProxyCore } from "@/lib/types"
 
 export const dynamic = "force-dynamic"
-
-function isProxyCore(value: unknown): value is ProxyCore {
-  return (
-    value === "singbox" ||
-    value === "mihomo" ||
-    value === "v2ray" ||
-    value === "custom"
-  )
-}
-
-function handleError(err: unknown) {
-  if (err instanceof KvStorageError) {
-    return NextResponse.json({ error: err.message }, { status: err.status })
-  }
-  const message = err instanceof Error ? err.message : "服务器内部错误"
-  return NextResponse.json({ error: message }, { status: 500 })
-}
 
 export async function GET(
   _request: Request,
@@ -39,7 +26,7 @@ export async function GET(
     }
     return NextResponse.json(item)
   } catch (err) {
-    return handleError(err)
+    return handleApiError(err)
   }
 }
 
@@ -49,7 +36,11 @@ export async function PUT(
 ) {
   try {
     const { id } = await context.params
-    const body = (await request.json()) as Record<string, unknown>
+    const parsed = await parseJsonBody(request, {
+      maxBytes: MAX_SUBSCRIPTION_BODY_BYTES,
+    })
+    if (!parsed.ok) return parsed.response
+    const body = parsed.data
 
     if (body.core !== undefined && !isProxyCore(body.core)) {
       return NextResponse.json(
@@ -76,7 +67,7 @@ export async function PUT(
 
     return NextResponse.json(updated)
   } catch (err) {
-    return handleError(err)
+    return handleApiError(err)
   }
 }
 
@@ -92,6 +83,6 @@ export async function DELETE(
     }
     return NextResponse.json({ ok: true })
   } catch (err) {
-    return handleError(err)
+    return handleApiError(err)
   }
 }

@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server"
 
-import { KvStorageError, updateSubscriptionToken } from "@/lib/kv"
+import {
+  handleApiError,
+  MAX_SMALL_BODY_BYTES,
+  parseJsonBody,
+} from "@/app/api/_utils"
+import { updateSubscriptionToken } from "@/lib/kv"
 
 export const dynamic = "force-dynamic"
 
@@ -10,16 +15,14 @@ export async function PUT(
 ) {
   try {
     const { id } = await context.params
-    let customToken: string | undefined
+    const parsed = await parseJsonBody(request, {
+      maxBytes: MAX_SMALL_BODY_BYTES,
+      allowEmpty: true,
+    })
+    if (!parsed.ok) return parsed.response
 
-    try {
-      const body = (await request.json()) as Record<string, unknown>
-      if (typeof body.token === "string") {
-        customToken = body.token
-      }
-    } catch {
-      // Empty body -> generate a fresh random token
-    }
+    const customToken =
+      typeof parsed.data.token === "string" ? parsed.data.token : undefined
 
     const updated = await updateSubscriptionToken(id, customToken)
     if (!updated) {
@@ -28,10 +31,6 @@ export async function PUT(
 
     return NextResponse.json(updated)
   } catch (err) {
-    if (err instanceof KvStorageError) {
-      return NextResponse.json({ error: err.message }, { status: err.status })
-    }
-    const message = err instanceof Error ? err.message : "服务器内部错误"
-    return NextResponse.json({ error: message }, { status: 500 })
+    return handleApiError(err)
   }
 }

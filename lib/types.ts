@@ -1,5 +1,14 @@
 export type ProxyCore = "singbox" | "mihomo" | "v2ray" | "custom"
 
+export function isProxyCore(value: unknown): value is ProxyCore {
+  return (
+    value === "singbox" ||
+    value === "mihomo" ||
+    value === "v2ray" ||
+    value === "custom"
+  )
+}
+
 export const CLIENT_LABELS: Record<ProxyCore, string> = {
   singbox: "sing-box",
   mihomo: "mihomo",
@@ -66,6 +75,14 @@ export interface SubscriptionDetail extends SubscriptionMeta {
 }
 
 export type GeoRestrictionMode = "disabled" | "allowlist" | "blocklist"
+
+export function isGeoRestrictionMode(
+  value: unknown
+): value is GeoRestrictionMode {
+  return (
+    value === "disabled" || value === "allowlist" || value === "blocklist"
+  )
+}
 
 export interface SecuritySettings {
   geoMode: GeoRestrictionMode

@@ -41,24 +41,29 @@ export function QrDialog({ open, onOpenChange, name, url }: QrDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent className="sm:max-w-sm dark:ring-foreground/10">
         <DialogHeader>
-          <DialogTitle className="truncate">{name}</DialogTitle>
+          <DialogTitle className="truncate pr-8">{name}</DialogTitle>
         </DialogHeader>
 
         <div className="flex flex-col items-center gap-4">
           <div
-            className="w-52 rounded-2xl border bg-white p-3 shadow-xs [&_svg]:h-auto [&_svg]:w-full"
+            className="w-52 rounded-2xl bg-white p-3 ring-1 ring-foreground/10 [&_svg]:h-auto [&_svg]:w-full"
             dangerouslySetInnerHTML={{ __html: svgMarkup }}
           />
 
-          <div className="w-full rounded-xl border bg-muted/40 px-3 py-2 text-xs break-all text-muted-foreground">
+          <div className="w-full rounded-2xl bg-input/30 px-3.5 py-2.5 text-xs break-all text-muted-foreground ring-1 ring-foreground/10">
             {url}
           </div>
 
           <div className="flex w-full gap-2">
             <Button className="flex-1" onClick={handleCopy}>
-              <HugeiconsIcon icon={Copy01Icon} size={16} strokeWidth={2} />
+              <HugeiconsIcon
+                icon={Copy01Icon}
+                size={16}
+                strokeWidth={2}
+                data-icon="inline-start"
+              />
               复制链接
             </Button>
             <Button
@@ -66,7 +71,12 @@ export function QrDialog({ open, onOpenChange, name, url }: QrDialogProps) {
               nativeButton={false}
               render={<a href={`${url}?download=1`} download />}
             >
-              <HugeiconsIcon icon={Download01Icon} size={16} strokeWidth={2} />
+              <HugeiconsIcon
+                icon={Download01Icon}
+                size={16}
+                strokeWidth={2}
+                data-icon="inline-start"
+              />
               下载
             </Button>
           </div>

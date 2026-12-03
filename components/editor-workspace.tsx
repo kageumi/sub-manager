@@ -45,7 +45,7 @@ const ConfigEditor = dynamic(
   {
     ssr: false,
     loading: () => (
-      <Skeleton className="h-[600px] w-full rounded-2xl" />
+      <Skeleton className="h-full min-h-[420px] w-full rounded-2xl ring-1 ring-foreground/10" />
     ),
   }
 )
@@ -145,6 +145,17 @@ export function EditorWorkspace({ initialSub }: EditorWorkspaceProps) {
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [handleSave])
 
+  // Warn before leaving with unsaved changes
+  useEffect(() => {
+    if (!dirty) return
+    function onBeforeUnload(e: BeforeUnloadEvent) {
+      e.preventDefault()
+      e.returnValue = ""
+    }
+    window.addEventListener("beforeunload", onBeforeUnload)
+    return () => window.removeEventListener("beforeunload", onBeforeUnload)
+  }, [dirty])
+
   function handleFormatCode() {
     const formatted = formatConfigText(content, core)
     if (!formatted.ok) {
@@ -210,8 +221,8 @@ export function EditorWorkspace({ initialSub }: EditorWorkspaceProps) {
       />
 
       {/* Editor Sub-toolbar */}
-      <div className="border-b bg-muted/20">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+      <div className="border-b border-border/70 bg-muted/20">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <Button
               variant="ghost"
@@ -219,6 +230,7 @@ export function EditorWorkspace({ initialSub }: EditorWorkspaceProps) {
               nativeButton={false}
               render={<Link href="/admin" />}
               title="返回订阅列表"
+              aria-label="返回订阅列表"
             >
               <HugeiconsIcon icon={ArrowLeft01Icon} size={16} strokeWidth={2} />
             </Button>
@@ -229,12 +241,16 @@ export function EditorWorkspace({ initialSub }: EditorWorkspaceProps) {
                 setName(e.target.value)
                 setDirty(true)
               }}
-              className="h-8 max-w-xs font-medium"
+              className="h-8 max-w-xs text-sm font-medium"
               aria-label="订阅名称"
             />
 
             {dirty && (
-              <Badge variant="outline" className="hidden text-amber-600 sm:inline-flex dark:text-amber-400">
+              <Badge
+                variant="secondary"
+                className="hidden gap-1.5 text-muted-foreground sm:inline-flex"
+              >
+                <span className="size-1.5 rounded-full bg-foreground/60" />
                 未保存
               </Badge>
             )}
@@ -292,7 +308,7 @@ export function EditorWorkspace({ initialSub }: EditorWorkspaceProps) {
               }}
             />
 
-            <div className="flex items-center gap-1.5 pl-1 text-xs text-muted-foreground">
+            <label className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-4xl border border-border bg-input/30 px-3 text-xs text-muted-foreground select-none">
               <Switch
                 size="sm"
                 checked={enabled}
@@ -301,8 +317,10 @@ export function EditorWorkspace({ initialSub }: EditorWorkspaceProps) {
                   setDirty(true)
                 }}
               />
-              <span>{enabled ? "已启用" : "已停用"}</span>
-            </div>
+              <span className={enabled ? "text-foreground" : "text-muted-foreground"}>
+                {enabled ? "已启用" : "已停用"}
+              </span>
+            </label>
           </div>
         </div>
       </div>
@@ -310,7 +328,7 @@ export function EditorWorkspace({ initialSub }: EditorWorkspaceProps) {
       {/* Main Split Workspace (Desktop) / Tabs (Mobile) */}
       <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 py-4 sm:px-6">
         <div className="hidden flex-1 gap-4 lg:grid lg:grid-cols-12">
-          <div className="col-span-8 flex h-[calc(100svh-10.5rem)] min-h-[520px] flex-col">
+          <div className="col-span-8 flex h-[calc(100svh-10.25rem)] min-h-[520px] flex-col">
             <ConfigEditor
               value={content}
               core={core}
@@ -321,7 +339,7 @@ export function EditorWorkspace({ initialSub }: EditorWorkspaceProps) {
             />
           </div>
 
-          <div className="col-span-4 -m-1 h-[calc(100svh-10rem)] min-h-[520px] overflow-y-auto p-1 pr-2 pb-6">
+          <div className="scrollbar-subtle col-span-4 -m-1.5 h-[calc(100svh-9.5rem)] min-h-[520px] overflow-y-auto p-1.5 pb-6">
             <ConfigInspector
               subId={initialSub.id}
               name={name}
@@ -365,7 +383,7 @@ export function EditorWorkspace({ initialSub }: EditorWorkspaceProps) {
               />
             </TabsContent>
 
-            <TabsContent value="inspector" className="mt-3 p-1 pb-6">
+            <TabsContent value="inspector" className="mt-3 pt-0.5 pb-6">
               <ConfigInspector
                 subId={initialSub.id}
                 name={name}

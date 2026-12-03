@@ -51,7 +51,7 @@ const PROXY_CLIENT_PATTERNS = [
   "shadowsocks",
   "passwall",
   "openclash",
-  "meta",
+  "metacubex",
 ]
 
 const KNOWN_BOT_SIGNATURES = [
@@ -125,6 +125,23 @@ export function normalizeCountryCodes(codes: string[]): string[] {
     if (/^[A-Z]{2}$/.test(code) && code !== "XX" && code !== "T1" && !seen.has(code)) {
       seen.add(code)
       result.push(code)
+    }
+  }
+  return result
+}
+
+export function normalizeCustomBlockedUAs(uas: unknown[]): string[] {
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const item of uas) {
+    if (typeof item !== "string") continue
+    const trimmed = item.trim().slice(0, 128)
+    if (!trimmed) continue
+    const key = trimmed.toLowerCase()
+    if (!seen.has(key)) {
+      seen.add(key)
+      result.push(trimmed)
+      if (result.length >= 100) break
     }
   }
   return result

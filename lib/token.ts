@@ -47,11 +47,16 @@ export function validateToken(raw: string): TokenValidationResult {
   return { ok: true, token }
 }
 
+const ALPHANUMERIC_CHARS =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+
 /**
  * Generate a URL-safe random token using Web Crypto.
+ * Guarantees the first character is alphanumeric so it always passes `validateToken`.
  */
 export function generateRandomToken(byteLength = 24): string {
-  const bytes = new Uint8Array(byteLength)
+  const safeLength = Math.max(2, Math.min(96, Math.floor(byteLength)))
+  const bytes = new Uint8Array(safeLength)
   crypto.getRandomValues(bytes)
 
   let binary = ""
@@ -59,5 +64,16 @@ export function generateRandomToken(byteLength = 24): string {
     binary += String.fromCharCode(bytes[i])
   }
 
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "")
+  let token = btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "")
+
+  if (token.startsWith("-") || token.startsWith("_")) {
+    const first = new Uint8Array(1)
+    crypto.getRandomValues(first)
+    token = ALPHANUMERIC_CHARS[first[0] % ALPHANUMERIC_CHARS.length] + token.slice(1)
+  }
+
+  return token
 }

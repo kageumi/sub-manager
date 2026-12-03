@@ -1,20 +1,14 @@
 import { NextResponse } from "next/server"
 
 import {
-  getSecuritySettings,
-  KvStorageError,
-  updateSecuritySettings,
-} from "@/lib/kv"
+  handleApiError,
+  MAX_SMALL_BODY_BYTES,
+  parseJsonBody,
+} from "@/app/api/_utils"
+import { getSecuritySettings, updateSecuritySettings } from "@/lib/kv"
+import { isGeoRestrictionMode } from "@/lib/types"
 
 export const dynamic = "force-dynamic"
-
-function handleError(err: unknown) {
-  if (err instanceof KvStorageError) {
-    return NextResponse.json({ error: err.message }, { status: err.status })
-  }
-  const message = err instanceof Error ? err.message : "服务器内部错误"
-  return NextResponse.json({ error: message }, { status: 500 })
-}
 
 export async function GET(request: Request) {
   try {
@@ -22,25 +16,24 @@ export async function GET(request: Request) {
     const detectedCountry = request.headers.get("cf-ipcountry")
     return NextResponse.json({ settings, detectedCountry })
   } catch (err) {
-    return handleError(err)
+    return handleApiError(err)
   }
 }
 
 export async function PUT(request: Request) {
   try {
-    const body = (await request.json()) as Record<string, unknown>
+    const parsed = await parseJsonBody(request, {
+      maxBytes: MAX_SMALL_BODY_BYTES,
+    })
+    if (!parsed.ok) return parsed.response
+    const body = parsed.data
 
-    if (
-      body.geoMode !== undefined &&
-      body.geoMode !== "disabled" &&
-      body.geoMode !== "allowlist" &&
-      body.geoMode !== "blocklist"
-    ) {
+    if (body.geoMode !== undefined && !isGeoRestrictionMode(body.geoMode)) {
       return NextResponse.json({ error: "无效的地区限制模式" }, { status: 400 })
     }
 
     const settings = await updateSecuritySettings({
-      geoMode: body.geoMode,
+      geoMode: isGeoRestrictionMode(body.geoMode) ? body.geoMode : undefined,
       geoCountries: Array.isArray(body.geoCountries)
         ? body.geoCountries.filter((c): c is string => typeof c === "string")
         : undefined,
@@ -62,6 +55,6 @@ export async function PUT(request: Request) {
 
     return NextResponse.json({ settings })
   } catch (err) {
-    return handleError(err)
+    return handleApiError(err)
   }
 }

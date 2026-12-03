@@ -125,12 +125,12 @@ export function ConfigInspector({
   return (
     <div className="space-y-4">
       {/* Subscription Distribution Card */}
-      <Card size="sm">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm">订阅分发</CardTitle>
+      <Card size="sm" className="gap-3">
+        <CardHeader>
+          <CardTitle className="text-sm font-medium">订阅分发</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="rounded-xl border bg-muted/40 px-3 py-2 font-mono text-xs break-all">
+          <div className="rounded-xl border border-border/80 bg-input/30 px-3 py-2 font-mono text-xs leading-relaxed break-all text-foreground/90 select-all">
             {subUrl}
           </div>
 
@@ -158,17 +158,21 @@ export function ConfigInspector({
             </Button>
           </div>
 
-          <Separator />
+          <Separator className="bg-border/60" />
 
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <Label htmlFor="custom-token-input" className="text-xs">
+              <Label
+                htmlFor="custom-token-input"
+                className="text-xs text-muted-foreground"
+              >
                 自定义 Token
               </Label>
               <Button
                 type="button"
                 variant="ghost"
                 size="xs"
+                className="text-muted-foreground hover:text-foreground"
                 disabled={updatingToken}
                 onClick={() => void handleRandomToken()}
               >
@@ -200,16 +204,17 @@ export function ConfigInspector({
       </Card>
 
       {/* Live Config Analysis Card */}
-      <Card size="sm">
-        <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-sm">配置分析</CardTitle>
+      <Card size="sm" className="gap-3">
+        <CardHeader>
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle className="text-sm font-medium">配置分析</CardTitle>
             {stats.valid ? (
-              <Badge
-                variant="outline"
-                className="text-emerald-600 dark:text-emerald-400"
-              >
-                <HugeiconsIcon icon={CheckmarkCircle02Icon} size={12} strokeWidth={2} />
+              <Badge variant="secondary" className="gap-1 text-foreground">
+                <HugeiconsIcon
+                  icon={CheckmarkCircle02Icon}
+                  size={12}
+                  strokeWidth={2}
+                />
                 校验通过
               </Badge>
             ) : (
@@ -218,10 +223,10 @@ export function ConfigInspector({
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-3">
-          <div className="flex items-center justify-between rounded-xl bg-muted/40 px-3 py-2 text-xs">
-            <span className="text-muted-foreground">识别格式</span>
-            <span className="font-medium">
+        <CardContent className="space-y-3.5">
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-muted/40 px-3 py-2 text-xs ring-1 ring-inset ring-foreground/5">
+            <span className="shrink-0 text-muted-foreground">识别格式</span>
+            <span className="truncate font-medium text-foreground">
               {stats.detectedCore === "unknown"
                 ? `未识别 (按 ${CLIENT_LABELS[core]} 解析)`
                 : CLIENT_LABELS[stats.detectedCore]}
@@ -230,55 +235,55 @@ export function ConfigInspector({
           </div>
 
           <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-xl bg-muted/40 px-3 py-2">
+            <div className="rounded-xl bg-muted/40 px-3 py-2.5 ring-1 ring-inset ring-foreground/5">
               <div className="text-[11px] text-muted-foreground">代理节点</div>
-              <div className="text-lg font-semibold tabular-nums">
+              <div className="mt-0.5 text-lg font-semibold tracking-tight tabular-nums">
                 {stats.nodeCount}
               </div>
             </div>
-            <div className="rounded-xl bg-muted/40 px-3 py-2">
+            <div className="rounded-xl bg-muted/40 px-3 py-2.5 ring-1 ring-inset ring-foreground/5">
               <div className="text-[11px] text-muted-foreground">代理分组</div>
-              <div className="text-lg font-semibold tabular-nums">
+              <div className="mt-0.5 text-lg font-semibold tracking-tight tabular-nums">
                 {stats.groupCount}
               </div>
             </div>
-            <div className="rounded-xl bg-muted/40 px-3 py-2">
+            <div className="rounded-xl bg-muted/40 px-3 py-2.5 ring-1 ring-inset ring-foreground/5">
               <div className="text-[11px] text-muted-foreground">
                 {core === "custom" ? "有效行" : "路由规则"}
               </div>
-              <div className="text-lg font-semibold tabular-nums">
+              <div className="mt-0.5 text-lg font-semibold tracking-tight tabular-nums">
                 {stats.ruleCount}
               </div>
             </div>
-            <div className="rounded-xl bg-muted/40 px-3 py-2">
+            <div className="rounded-xl bg-muted/40 px-3 py-2.5 ring-1 ring-inset ring-foreground/5">
               <div className="text-[11px] text-muted-foreground">
                 {core === "singbox" ? "规则集" : "Providers"}
               </div>
-              <div className="text-lg font-semibold tabular-nums">
+              <div className="mt-0.5 text-lg font-semibold tracking-tight tabular-nums">
                 {stats.ruleSetCount}
               </div>
             </div>
           </div>
 
           {protocolEntries.length > 0 && (
-            <div className="space-y-1.5">
+            <div className="space-y-2 pt-0.5">
               <div className="text-xs font-medium text-muted-foreground">
                 协议分布
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 {protocolEntries.map(([proto, count]) => {
                   const pct = Math.round((count / totalProtocolNodes) * 100)
                   return (
-                    <div key={proto} className="space-y-0.5">
-                      <div className="flex justify-between text-xs">
-                        <span className="font-mono">{proto}</span>
+                    <div key={proto} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-mono text-foreground">{proto}</span>
                         <span className="text-muted-foreground tabular-nums">
                           {count} ({pct}%)
                         </span>
                       </div>
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
                         <div
-                          className="h-full rounded-full bg-primary transition-all"
+                          className="h-full rounded-full bg-primary/85 transition-all duration-300"
                           style={{ width: `${Math.min(100, pct)}%` }}
                         />
                       </div>
@@ -290,32 +295,46 @@ export function ConfigInspector({
           )}
 
           {stats.issues.length > 0 && (
-            <div className="space-y-1.5">
+            <div className="space-y-2 pt-0.5">
               <div className="text-xs font-medium text-muted-foreground">
                 校验诊断 ({stats.issues.length})
               </div>
-              <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
+              <div className="scrollbar-subtle max-h-48 space-y-1.5 overflow-y-auto pr-1">
                 {stats.issues.map((issue, idx) => (
                   <div
                     key={idx}
-                    className={`flex items-start gap-2 rounded-xl border px-2.5 py-2 text-xs ${
+                    className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-xs ${
                       issue.severity === "error"
-                        ? "border-destructive/40 bg-destructive/10 text-destructive"
-                        : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                        ? "border-destructive/30 bg-destructive/10 text-destructive"
+                        : "border-border bg-muted/40 text-foreground"
                     }`}
                   >
                     <HugeiconsIcon
                       icon={Alert02Icon}
                       size={14}
                       strokeWidth={2}
-                      className="mt-0.5 shrink-0"
+                      className={`mt-0.5 shrink-0 ${
+                        issue.severity === "error"
+                          ? "text-destructive"
+                          : "text-muted-foreground"
+                      }`}
                     />
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="break-words">{issue.message}</div>
+                      <div className="leading-snug break-words">
+                        {issue.message}
+                      </div>
                       {issue.line !== undefined && (
-                        <div className="font-mono text-[10px] opacity-80">
+                        <div
+                          className={`font-mono text-[10px] ${
+                            issue.severity === "error"
+                              ? "opacity-80"
+                              : "text-muted-foreground"
+                          }`}
+                        >
                           第 {issue.line} 行
-                          {issue.column !== undefined ? ` · 第 ${issue.column} 列` : ""}
+                          {issue.column !== undefined
+                            ? ` · 第 ${issue.column} 列`
+                            : ""}
                         </div>
                       )}
                     </div>
@@ -328,13 +347,13 @@ export function ConfigInspector({
       </Card>
 
       {/* Metadata Card */}
-      <Card size="sm">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm">元信息</CardTitle>
+      <Card size="sm" className="gap-3">
+        <CardHeader>
+          <CardTitle className="text-sm font-medium">元信息</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="space-y-1.5">
-            <Label htmlFor="meta-tags" className="text-xs">
+            <Label htmlFor="meta-tags" className="text-xs text-muted-foreground">
               标签
             </Label>
             <Input
@@ -347,7 +366,7 @@ export function ConfigInspector({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="meta-desc" className="text-xs">
+            <Label htmlFor="meta-desc" className="text-xs text-muted-foreground">
               备注
             </Label>
             <Textarea
@@ -355,7 +374,7 @@ export function ConfigInspector({
               rows={3}
               value={description}
               onChange={(e) => onDescriptionChange(e.target.value)}
-              className="text-xs"
+              className="min-h-20 py-2 text-xs"
             />
           </div>
         </CardContent>

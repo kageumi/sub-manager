@@ -39,6 +39,13 @@ interface CreateSubDialogProps {
   onCreated?: () => void
 }
 
+const CORE_SELECT_ITEMS: Record<ProxyCore, string> = {
+  singbox: "sing-box",
+  mihomo: "mihomo",
+  v2ray: "v2ray (URI / Base64)",
+  custom: "通用 / 其他",
+}
+
 function isProxyCore(value: string | null): value is ProxyCore {
   return (
     value === "singbox" ||
@@ -165,7 +172,7 @@ export function CreateSubDialog({
         onOpenChange(nextOpen)
       }}
     >
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg dark:ring-foreground/10">
         <DialogHeader>
           <DialogTitle>新建或导入订阅</DialogTitle>
         </DialogHeader>
@@ -192,10 +199,10 @@ export function CreateSubDialog({
               const file = e.dataTransfer.files?.[0]
               if (file) void handleFile(file)
             }}
-            className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed px-4 py-5 text-center transition-colors ${
+            className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed px-4 py-5 text-center transition-colors outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 ${
               dragging
-                ? "border-primary bg-primary/5"
-                : "border-border hover:border-primary/60 hover:bg-muted/30"
+                ? "border-foreground/50 bg-accent/60"
+                : "border-border bg-input/20 hover:border-foreground/30 hover:bg-input/40"
             }`}
           >
             <HugeiconsIcon
@@ -206,7 +213,7 @@ export function CreateSubDialog({
             />
             <div className="text-xs font-medium">
               {uploadedFilename ? (
-                <span className="text-primary">已载入: {uploadedFilename}</span>
+                <span className="text-foreground">已载入: {uploadedFilename}</span>
               ) : (
                 "点击或拖拽导入配置文件"
               )}
@@ -224,7 +231,7 @@ export function CreateSubDialog({
             />
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3.5 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="sub-name">订阅名称</Label>
               <Input
@@ -239,6 +246,7 @@ export function CreateSubDialog({
             <div className="space-y-1.5">
               <Label>适用客户端</Label>
               <Select
+                items={CORE_SELECT_ITEMS}
                 value={core}
                 onValueChange={(val) => {
                   if (isProxyCore(val)) setCore(val)
@@ -265,7 +273,12 @@ export function CreateSubDialog({
                   size="xs"
                   onClick={() => setToken(generateRandomToken(12))}
                 >
-                  <HugeiconsIcon icon={RefreshIcon} size={13} strokeWidth={2} />
+                  <HugeiconsIcon
+                    icon={RefreshIcon}
+                    size={13}
+                    strokeWidth={2}
+                    data-icon="inline-start"
+                  />
                   随机生成
                 </Button>
               </div>
@@ -275,7 +288,7 @@ export function CreateSubDialog({
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
               />
-              <p className="text-[11px] break-all text-muted-foreground">
+              <p className="px-1 text-[11px] break-all text-muted-foreground">
                 {origin ? `${origin}/` : "/"}
                 <span className="font-medium text-foreground">{previewToken}</span>
               </p>
@@ -313,7 +326,12 @@ export function CreateSubDialog({
               取消
             </Button>
             <Button type="submit" disabled={submitting}>
-              <HugeiconsIcon icon={Add01Icon} size={16} strokeWidth={2} />
+              <HugeiconsIcon
+                icon={Add01Icon}
+                size={16}
+                strokeWidth={2}
+                data-icon="inline-start"
+              />
               {submitting ? "创建中..." : "创建并进入编辑"}
             </Button>
           </DialogFooter>

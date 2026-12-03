@@ -41,6 +41,12 @@ interface SecuritySettingsDialogProps {
   onSaved: (settings: SecuritySettings) => void
 }
 
+const GEO_MODE_ITEMS: Record<GeoRestrictionMode, string> = {
+  disabled: "不限制地区（全部放行）",
+  allowlist: "白名单模式（仅允许指定国家/地区访问）",
+  blocklist: "黑名单模式（禁止指定国家/地区访问）",
+}
+
 function isGeoMode(val: string | null): val is GeoRestrictionMode {
   return val === "disabled" || val === "allowlist" || val === "blocklist"
 }
@@ -166,7 +172,7 @@ export function SecuritySettingsDialog({
         onOpenChange(nextOpen)
       }}
     >
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl dark:ring-foreground/10">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <HugeiconsIcon icon={Shield01Icon} size={18} strokeWidth={2} />
@@ -192,6 +198,7 @@ export function SecuritySettingsDialog({
             <div className="space-y-1.5">
               <Label className="text-xs">限制模式</Label>
               <Select
+                items={GEO_MODE_ITEMS}
                 value={geoMode}
                 onValueChange={(val) => {
                   if (isGeoMode(val)) setGeoMode(val)
@@ -213,23 +220,21 @@ export function SecuritySettingsDialog({
             </div>
 
             {geoMode !== "disabled" && (
-              <div className="space-y-2.5 rounded-2xl border bg-muted/25 p-3">
+              <div className="space-y-3 rounded-2xl bg-muted/30 p-3.5 ring-1 ring-foreground/10">
                 <div className="flex flex-wrap gap-1.5">
                   {COMMON_REGIONS.map((region) => {
                     const selected = geoCountries.includes(region.code)
                     return (
-                      <button
+                      <Button
                         key={region.code}
                         type="button"
+                        size="xs"
+                        variant={selected ? "default" : "outline"}
+                        aria-pressed={selected}
                         onClick={() => toggleCountry(region.code)}
-                        className={`rounded-lg border px-2 py-1 text-xs transition-colors ${
-                          selected
-                            ? "border-primary bg-primary text-primary-foreground"
-                            : "bg-background hover:bg-muted"
-                        }`}
                       >
                         {region.code} · {region.label}
-                      </button>
+                      </Button>
                     )
                   })}
                 </div>
@@ -243,8 +248,14 @@ export function SecuritySettingsDialog({
                       <Badge
                         key={code}
                         variant="secondary"
-                        className="cursor-pointer gap-1"
-                        onClick={() => toggleCountry(code)}
+                        render={
+                          <button
+                            type="button"
+                            onClick={() => toggleCountry(code)}
+                            aria-label={`移除 ${code}`}
+                          />
+                        }
+                        className="cursor-pointer gap-1 hover:bg-secondary/80"
                       >
                         {code} ×
                       </Badge>
@@ -279,14 +290,26 @@ export function SecuritySettingsDialog({
 
             <div className="space-y-2.5 pt-1">
               <div className="flex items-center justify-between gap-4">
-                <span className="text-xs font-medium">拦截 Tor (T1)</span>
-                <Switch checked={blockTor} onCheckedChange={setBlockTor} />
+                <Label htmlFor="security-block-tor" className="text-xs font-medium">
+                  拦截 Tor (T1)
+                </Label>
+                <Switch
+                  id="security-block-tor"
+                  checked={blockTor}
+                  onCheckedChange={setBlockTor}
+                />
               </div>
 
               {geoMode !== "disabled" && (
                 <div className="flex items-center justify-between gap-4">
-                  <span className="text-xs font-medium">放行未知地区</span>
+                  <Label
+                    htmlFor="security-allow-unknown"
+                    className="text-xs font-medium"
+                  >
+                    放行未知地区
+                  </Label>
                   <Switch
+                    id="security-allow-unknown"
                     checked={allowUnknownCountry}
                     onCheckedChange={setAllowUnknownCountry}
                   />
@@ -302,13 +325,25 @@ export function SecuritySettingsDialog({
             <div className="text-xs font-semibold">爬虫与机器人屏蔽</div>
 
             <div className="flex items-center justify-between gap-4">
-              <span className="text-xs font-medium">拦截搜索引擎与机器人</span>
-              <Switch checked={blockBots} onCheckedChange={setBlockBots} />
+              <Label htmlFor="security-block-bots" className="text-xs font-medium">
+                拦截搜索引擎与机器人
+              </Label>
+              <Switch
+                id="security-block-bots"
+                checked={blockBots}
+                onCheckedChange={setBlockBots}
+              />
             </div>
 
             <div className="flex items-center justify-between gap-4">
-              <span className="text-xs font-medium">拦截空 User-Agent</span>
+              <Label
+                htmlFor="security-block-empty-ua"
+                className="text-xs font-medium"
+              >
+                拦截空 User-Agent
+              </Label>
               <Switch
+                id="security-block-empty-ua"
                 checked={blockEmptyUserAgent}
                 onCheckedChange={setBlockEmptyUserAgent}
               />
@@ -339,7 +374,12 @@ export function SecuritySettingsDialog({
               取消
             </Button>
             <Button type="submit" disabled={saving}>
-              <HugeiconsIcon icon={FloppyDiskIcon} size={15} strokeWidth={2} />
+              <HugeiconsIcon
+                icon={FloppyDiskIcon}
+                size={15}
+                strokeWidth={2}
+                data-icon="inline-start"
+              />
               {saving ? "保存中..." : "保存策略"}
             </Button>
           </DialogFooter>

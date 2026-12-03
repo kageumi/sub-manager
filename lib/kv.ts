@@ -1,21 +1,31 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare"
 
 import { analyzeConfig, getStarterTemplate } from "@/lib/parser"
-import { DEFAULT_SECURITY_SETTINGS, normalizeCountryCodes } from "@/lib/security"
+import {
+  DEFAULT_SECURITY_SETTINGS,
+  normalizeCountryCodes,
+  normalizeCustomBlockedUAs,
+} from "@/lib/security"
 import { generateRandomToken, validateToken } from "@/lib/token"
-import type {
-  GeoRestrictionMode,
-  ProxyCore,
-  SecuritySettings,
-  SubscriptionDetail,
-  SubscriptionMeta,
-  SubscriptionSummary,
+import {
+  isGeoRestrictionMode,
+  type ProxyCore,
+  type SecuritySettings,
+  type SubscriptionDetail,
+  type SubscriptionMeta,
+  type SubscriptionSummary,
 } from "@/lib/types"
 
 const META_PREFIX = "sub:meta:"
 const CONTENT_PREFIX = "sub:content:"
 const TOKEN_PREFIX = "sub:token:"
 const SECURITY_SETTINGS_KEY = "sys:security"
+
+export const MAX_SUBSCRIPTION_NAME_LENGTH = 120
+export const MAX_SUBSCRIPTION_DESCRIPTION_LENGTH = 500
+export const MAX_SUBSCRIPTION_CONTENT_BYTES = 4 * 1024 * 1024 // 4 MiB
+export const MAX_SUBSCRIPTION_TAGS = 12
+export const MAX_TAG_LENGTH = 32
 
 export class KvStorageError extends Error {
   status: number
@@ -58,22 +68,53 @@ function normalizeTags(tags?: string[]): string[] {
   const seen = new Set<string>()
   const result: string[] = []
   for (const raw of tags) {
-    const tag = raw.trim()
+    if (typeof raw !== "string") continue
+    const tag = raw.trim().slice(0, MAX_TAG_LENGTH)
     if (tag && !seen.has(tag)) {
       seen.add(tag)
       result.push(tag)
+      if (result.length >= MAX_SUBSCRIPTION_TAGS) break
     }
   }
-  return result.slice(0, 12)
+  return result
+}
+
+function validateSubscriptionFields(fields: {
+  name?: string
+  description?: string
+  contentBytes?: number
+}): void {
+  if (fields.name !== undefined && fields.name.length > MAX_SUBSCRIPTION_NAME_LENGTH) {
+    throw new KvStorageError(
+      `订阅名称不能超过 ${MAX_SUBSCRIPTION_NAME_LENGTH} 个字符`,
+      400
+    )
+  }
+  if (
+    fields.description !== undefined &&
+    fields.description.length > MAX_SUBSCRIPTION_DESCRIPTION_LENGTH
+  ) {
+    throw new KvStorageError(
+      `订阅备注不能超过 ${MAX_SUBSCRIPTION_DESCRIPTION_LENGTH} 个字符`,
+      400
+    )
+  }
+  if (
+    fields.contentBytes !== undefined &&
+    fields.contentBytes > MAX_SUBSCRIPTION_CONTENT_BYTES
+  ) {
+    throw new KvStorageError("配置内容体积超过 4 MB 上限", 413)
+  }
 }
 
 /**
  * Build a compact KV metadata payload guaranteed to stay well under Cloudflare's 1024-byte limit.
  */
 export function toSummary(meta: SubscriptionMeta): SubscriptionSummary {
-  const topProtocols = Object.entries(meta.stats.protocols)
+  const topProtocols: Array<[string, number]> = Object.entries(meta.stats.protocols)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 4)
+    .map(([proto, count]) => [proto.slice(0, 24), count])
 
   const warningCount = meta.stats.issues.filter((i) => i.severity === "warning").length
   const errorCount = meta.stats.issues.filter((i) => i.severity === "error").length
@@ -95,10 +136,14 @@ export function toSummary(meta: SubscriptionMeta): SubscriptionSummary {
     updatedAt: meta.updatedAt,
   }
 
-  // Safety guard: trim tags if serialized metadata approaches 900 bytes
+  // Safety guard: trim tags/name/protocols if serialized metadata approaches Cloudflare's 1024-byte limit
   if (computeSizeBytes(JSON.stringify(summary)) > 900) {
     summary.tags = []
     summary.name = summary.name.slice(0, 48)
+  }
+  if (computeSizeBytes(JSON.stringify(summary)) > 950) {
+    summary.topProtocols = []
+    summary.name = summary.name.slice(0, 24)
   }
 
   return summary
@@ -163,11 +208,20 @@ export async function listSubscriptions(): Promise<SubscriptionSummary[]> {
       cursor,
     })
 
+    const missingMetadataKeys: string[] = []
     for (const key of page.keys) {
       if (key.metadata) {
         items.push(key.metadata)
       } else {
-        const full = await kv.get<SubscriptionMeta>(key.name, "json")
+        missingMetadataKeys.push(key.name)
+      }
+    }
+
+    if (missingMetadataKeys.length > 0) {
+      const fetched = await Promise.all(
+        missingMetadataKeys.map((name) => kv.get<SubscriptionMeta>(name, "json"))
+      )
+      for (const full of fetched) {
         if (full) {
           items.push(toSummary(full))
         }
@@ -181,8 +235,10 @@ export async function listSubscriptions(): Promise<SubscriptionSummary[]> {
   return items
 }
 
-export async function getSubscription(id: string): Promise<SubscriptionDetail | null> {
-  const kv = await getKv()
+async function getSubscriptionWithKv(
+  kv: KVNamespace,
+  id: string
+): Promise<SubscriptionDetail | null> {
   const [meta, content] = await Promise.all([
     kv.get<SubscriptionMeta>(metaKey(id), "json"),
     kv.get(contentKey(id), "text"),
@@ -196,6 +252,18 @@ export async function getSubscription(id: string): Promise<SubscriptionDetail | 
   }
 }
 
+export async function getSubscriptionMeta(
+  id: string
+): Promise<SubscriptionMeta | null> {
+  const kv = await getKv()
+  return kv.get<SubscriptionMeta>(metaKey(id), "json")
+}
+
+export async function getSubscription(id: string): Promise<SubscriptionDetail | null> {
+  const kv = await getKv()
+  return getSubscriptionWithKv(kv, id)
+}
+
 export async function createSubscription(
   input: CreateSubscriptionInput
 ): Promise<SubscriptionDetail> {
@@ -204,13 +272,18 @@ export async function createSubscription(
     throw new KvStorageError("订阅名称不能为空", 400)
   }
 
-  const kv = await getKv()
-  const id = crypto.randomUUID()
-  const token = await resolveUniqueToken(kv, input.token)
+  const description = input.description?.trim() ?? ""
   const content =
     input.content !== undefined && input.content !== ""
       ? input.content
       : getStarterTemplate(input.core)
+  const sizeBytes = computeSizeBytes(content)
+
+  validateSubscriptionFields({ name, description, contentBytes: sizeBytes })
+
+  const kv = await getKv()
+  const id = crypto.randomUUID()
+  const token = await resolveUniqueToken(kv, input.token)
 
   const now = new Date().toISOString()
   const stats = analyzeConfig(content, input.core)
@@ -218,13 +291,13 @@ export async function createSubscription(
   const meta: SubscriptionMeta = {
     id,
     name,
-    description: input.description?.trim() ?? "",
+    description,
     core: input.core,
     token,
     enabled: input.enabled ?? true,
     tags: normalizeTags(input.tags),
     stats,
-    sizeBytes: computeSizeBytes(content),
+    sizeBytes,
     createdAt: now,
     updatedAt: now,
   }
@@ -245,9 +318,11 @@ export async function updateSubscription(
   input: UpdateSubscriptionInput
 ): Promise<SubscriptionDetail | null> {
   const kv = await getKv()
+
+  const hasNewContent = input.content !== undefined
   const [existingMeta, existingContent] = await Promise.all([
     kv.get<SubscriptionMeta>(metaKey(id), "json"),
-    kv.get(contentKey(id), "text"),
+    hasNewContent ? Promise.resolve(null) : kv.get(contentKey(id), "text"),
   ])
 
   if (!existingMeta) return null
@@ -257,8 +332,22 @@ export async function updateSubscription(
     throw new KvStorageError("订阅名称不能为空", 400)
   }
 
+  const nextDescription =
+    input.description !== undefined
+      ? input.description.trim()
+      : existingMeta.description
   const nextCore = input.core ?? existingMeta.core
-  const nextContent = input.content !== undefined ? input.content : (existingContent ?? "")
+  const nextContent = hasNewContent ? input.content! : (existingContent ?? "")
+  const shouldReanalyze = hasNewContent || nextCore !== existingMeta.core
+  const nextSizeBytes = hasNewContent
+    ? computeSizeBytes(nextContent)
+    : existingMeta.sizeBytes
+
+  validateSubscriptionFields({
+    name: nextName,
+    description: nextDescription,
+    contentBytes: hasNewContent ? nextSizeBytes : undefined,
+  })
 
   let nextToken = existingMeta.token
   const tokenChanged =
@@ -272,16 +361,13 @@ export async function updateSubscription(
   const nextMeta: SubscriptionMeta = {
     ...existingMeta,
     name: nextName,
-    description:
-      input.description !== undefined
-        ? input.description.trim()
-        : existingMeta.description,
+    description: nextDescription,
     core: nextCore,
     token: nextToken,
     enabled: input.enabled ?? existingMeta.enabled,
     tags: input.tags !== undefined ? normalizeTags(input.tags) : existingMeta.tags,
-    stats: analyzeConfig(nextContent, nextCore),
-    sizeBytes: computeSizeBytes(nextContent),
+    stats: shouldReanalyze ? analyzeConfig(nextContent, nextCore) : existingMeta.stats,
+    sizeBytes: nextSizeBytes,
     updatedAt: new Date().toISOString(),
   }
 
@@ -291,7 +377,7 @@ export async function updateSubscription(
     }),
   ]
 
-  if (input.content !== undefined) {
+  if (hasNewContent) {
     writes.push(kv.put(contentKey(id), nextContent))
   }
 
@@ -348,6 +434,13 @@ export async function deleteSubscription(id: string): Promise<boolean> {
   return true
 }
 
+export async function resolveSubscriptionIdByToken(
+  token: string
+): Promise<string | null> {
+  const kv = await getKv()
+  return kv.get(tokenKey(token), "text")
+}
+
 export async function resolveSubscriptionByToken(
   token: string
 ): Promise<SubscriptionDetail | null> {
@@ -355,25 +448,24 @@ export async function resolveSubscriptionByToken(
   const id = await kv.get(tokenKey(token), "text")
   if (!id) return null
 
-  const detail = await getSubscription(id)
+  const detail = await getSubscriptionWithKv(kv, id)
   if (!detail || !detail.enabled) return null
 
   return detail
 }
 
-function isGeoMode(value: unknown): value is GeoRestrictionMode {
-  return value === "disabled" || value === "allowlist" || value === "blocklist"
-}
-
-export async function getSecuritySettings(): Promise<SecuritySettings> {
-  const kv = await getKv()
+async function getSecuritySettingsWithKv(
+  kv: KVNamespace
+): Promise<SecuritySettings> {
   const saved = await kv.get<Partial<SecuritySettings>>(SECURITY_SETTINGS_KEY, "json")
   if (!saved) {
     return { ...DEFAULT_SECURITY_SETTINGS }
   }
 
   return {
-    geoMode: isGeoMode(saved.geoMode) ? saved.geoMode : DEFAULT_SECURITY_SETTINGS.geoMode,
+    geoMode: isGeoRestrictionMode(saved.geoMode)
+      ? saved.geoMode
+      : DEFAULT_SECURITY_SETTINGS.geoMode,
     geoCountries: Array.isArray(saved.geoCountries)
       ? normalizeCountryCodes(saved.geoCountries)
       : [],
@@ -394,24 +486,25 @@ export async function getSecuritySettings(): Promise<SecuritySettings> {
         ? saved.blockEmptyUserAgent
         : DEFAULT_SECURITY_SETTINGS.blockEmptyUserAgent,
     customBlockedUAs: Array.isArray(saved.customBlockedUAs)
-      ? saved.customBlockedUAs
-          .filter((item): item is string => typeof item === "string")
-          .map((s) => s.trim())
-          .filter(Boolean)
-          .slice(0, 100)
+      ? normalizeCustomBlockedUAs(saved.customBlockedUAs)
       : [],
     updatedAt: typeof saved.updatedAt === "string" ? saved.updatedAt : "",
   }
+}
+
+export async function getSecuritySettings(): Promise<SecuritySettings> {
+  const kv = await getKv()
+  return getSecuritySettingsWithKv(kv)
 }
 
 export async function updateSecuritySettings(
   input: Partial<SecuritySettings>
 ): Promise<SecuritySettings> {
   const kv = await getKv()
-  const current = await getSecuritySettings()
+  const current = await getSecuritySettingsWithKv(kv)
 
   const next: SecuritySettings = {
-    geoMode: isGeoMode(input.geoMode) ? input.geoMode : current.geoMode,
+    geoMode: isGeoRestrictionMode(input.geoMode) ? input.geoMode : current.geoMode,
     geoCountries: Array.isArray(input.geoCountries)
       ? normalizeCountryCodes(input.geoCountries)
       : current.geoCountries,
@@ -428,11 +521,7 @@ export async function updateSecuritySettings(
         ? input.blockEmptyUserAgent
         : current.blockEmptyUserAgent,
     customBlockedUAs: Array.isArray(input.customBlockedUAs)
-      ? input.customBlockedUAs
-          .filter((item): item is string => typeof item === "string")
-          .map((s) => s.trim())
-          .filter(Boolean)
-          .slice(0, 100)
+      ? normalizeCustomBlockedUAs(input.customBlockedUAs)
       : current.customBlockedUAs,
     updatedAt: new Date().toISOString(),
   }

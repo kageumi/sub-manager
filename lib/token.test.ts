@@ -23,8 +23,20 @@ describe("token validation", () => {
   })
 
   test("generates URL-safe random tokens passing validation", () => {
-    const token = generateRandomToken(24)
-    expect(token.length).toBeGreaterThanOrEqual(20)
-    expect(validateToken(token)).toEqual({ ok: true, token })
+    for (let i = 0; i < 200; i += 1) {
+      const token = generateRandomToken(24)
+      expect(token.length).toBeGreaterThanOrEqual(20)
+      expect(validateToken(token)).toEqual({ ok: true, token })
+    }
+
+    const shortToken = generateRandomToken(1)
+    expect(validateToken(shortToken)).toEqual({ ok: true, token: shortToken })
+  })
+
+  test("enforces min and max length boundaries", () => {
+    expect(validateToken("ab")).toEqual({ ok: true, token: "ab" })
+    const maxLen = "a" + "b".repeat(127)
+    expect(validateToken(maxLen)).toEqual({ ok: true, token: maxLen })
+    expect(validateToken(maxLen + "c").ok).toBe(false)
   })
 })
